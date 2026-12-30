@@ -171,7 +171,7 @@ Dependency direction: apps, widgets, and intents → `BaselineCore` → Foundati
 
 - Background HealthKit delivery is a stub (`HealthKitReader.enableBackgroundUpdates`). No observer query yet.
 - Quantity days store `sampleCount = 1` because `HKStatistics` does not return a raw count. Sleep uses the asleep-sample count.
-- Sleep is duration of asleep stages only (in-bed time is ignored), attributed to the wake day.
+- Sleep is duration of asleep stages only (in-bed time is ignored), attributed to the wake day. Last night counts toward today’s readiness and sleep score; sleep that ends at 6pm or later waits for the next day.
 - Changing the window rebuilds from stored days. It does not re-download HealthKit history until the next Health refresh.
 - The Watch status screen shows the last snapshot it received. Refresh asks the reachable iPhone app for a newer one.
 - Example pattern replaces stored days. It is labeled on screen.

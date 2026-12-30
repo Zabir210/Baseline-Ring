@@ -65,11 +65,13 @@ public enum MetricKind: String, Codable, CaseIterable, Sendable, Identifiable {
         }
     }
 
-    /// Steps and sleep stay incomplete until the day (or night) is over.
+    /// Steps stay incomplete until the day is over, so today's count is left out.
+    /// Sleep is keyed by the day you wake up, so today's row is last night and is used.
+    /// Sleep that ends at 6pm or later is filed under tomorrow and is ignored until then.
     public var excludesTodayUntilFinal: Bool {
         switch self {
-        case .sleep, .steps: true
-        case .hrv, .rhr: false
+        case .steps: true
+        case .hrv, .rhr, .sleep: false
         }
     }
 

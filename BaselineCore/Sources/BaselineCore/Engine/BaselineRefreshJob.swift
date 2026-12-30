@@ -52,7 +52,8 @@ public enum BaselineRefreshJob {
             if metric.excludesTodayUntilFinal {
                 usable = series.filter { $0.day < today }
             } else {
-                usable = series
+                // Rows keyed after today (an evening nap filed under tomorrow's wake day) wait.
+                usable = series.filter { $0.day <= today }
             }
 
             let observationPoint = usable.last
@@ -210,7 +211,10 @@ public enum BaselineRefreshJob {
             asOf: now,
             calendar: calendar
         )
-        let nights = sleepNights.isEmpty ? SleepScoreCalculator.nights(from: daily) : sleepNights
+        let today = calendar.startOfDay(for: now)
+        let allNights = sleepNights.isEmpty ? SleepScoreCalculator.nights(from: daily) : sleepNights
+        // Same rule as the sleep metric: last night (today's wake day) counts, tomorrow's doesn't yet.
+        let nights = allNights.filter { calendar.startOfDay(for: $0.day) <= today }
         let sleep = SleepScoreCalculator.score(nights: nights, settings: settings)
         let latestActivity = activityDays
             .filter { $0.day < calendar.startOfDay(for: now) }

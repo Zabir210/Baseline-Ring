@@ -85,7 +85,7 @@ final class AlertAndJobTests: XCTestCase {
         let sleep = try XCTUnwrap(byMetric[.sleep])
         XCTAssertEqual(sleep.observed ?? 0, 7.1, accuracy: 1e-12)
         XCTAssertEqual(sleep.status, .warn)
-        XCTAssertNotEqual(sleep.observedDay, calendar.startOfDay(for: now))
+        XCTAssertEqual(sleep.observedDay, calendar.startOfDay(for: now))
 
         let steps = try XCTUnwrap(byMetric[.steps])
         XCTAssertEqual(steps.observed ?? 0, 7_600, accuracy: 1e-12)
@@ -99,6 +99,40 @@ final class AlertAndJobTests: XCTestCase {
         XCTAssertTrue(result.snapshot.topAlertSentence?.contains("HRV") ?? false)
         XCTAssertEqual(result.alerts.count, 4)
         XCTAssertTrue(result.snapshot.isExample)
+    }
+
+    /// Sleep is keyed by the day you wake up. Last night's sleep is today's row and must drive
+    /// readiness and the sleep score. A row filed under tomorrow (an evening nap) must wait.
+    func testReadinessAndSleepScoreUseLastNightsSleep() throws {
+        let today = calendar.startOfDay(for: now)
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: today))
+        var daily: [DailyAggregate] = []
+        for daysAgo in 0...22 {
+            let day = try XCTUnwrap(calendar.date(byAdding: .day, value: -daysAgo, to: today))
+            let sleep = daysAgo == 0 ? 5.0 : (daysAgo.isMultiple(of: 2) ? 7.4 : 7.6)
+            daily.append(DailyAggregate(metric: .hrv, day: day, value: 55, sampleCount: 1))
+            daily.append(DailyAggregate(metric: .rhr, day: day, value: 58, sampleCount: 1))
+            daily.append(DailyAggregate(metric: .sleep, day: day, value: sleep, sampleCount: 1))
+        }
+        daily.append(DailyAggregate(metric: .sleep, day: tomorrow, value: 0.5, sampleCount: 1))
+
+        let result = BaselineRefreshJob.run(daily: daily, asOf: now, calendar: calendar, settings: .mvp)
+
+        let sleep = try XCTUnwrap(result.evaluations.first { $0.metric == .sleep })
+        XCTAssertEqual(sleep.observedDay, today)
+        XCTAssertEqual(sleep.observed ?? 0, 5.0, accuracy: 1e-12)
+        XCTAssertEqual(sleep.sampleCount, 21)
+
+        let readiness = try XCTUnwrap(result.snapshot.readiness)
+        let sleepPart = try XCTUnwrap(readiness.contributions.first { $0.name == "Sleep" })
+        XCTAssertTrue(sleepPart.included)
+        XCTAssertEqual(sleepPart.points, -10, accuracy: 0.001)
+        XCTAssertEqual(readiness.score, 70)
+
+        let sleepScore = try XCTUnwrap(result.snapshot.sleepScore)
+        let duration = try XCTUnwrap(sleepScore.contributions.first { $0.name == "Time asleep" })
+        XCTAssertLessThan(duration.zScore ?? 0, -2.9)
+        XCTAssertEqual(sleepScore.score, 55)
     }
 
     func testCUSUMUpgradesASmallSustainedShift() {

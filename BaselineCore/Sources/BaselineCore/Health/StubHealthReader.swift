@@ -21,8 +21,8 @@ public struct StubHealthReader: HealthReading, Sendable {
 
     /// Deterministic series so the simulator can show copy without Health data.
     /// HRV today is 3.5σ low (high). Resting HR today is 2.4σ high (warn).
-    /// Last night's sleep is about 2.7σ low (warn). Yesterday's steps are 2.8σ low (warn).
-    /// Today's sleep and steps are decoys and must be ignored.
+    /// Last night's sleep (keyed to today, the wake day) is about 2.7σ low (warn).
+    /// Yesterday's steps are 2.8σ low (warn). Today's steps are a decoy and must be ignored.
     public static func examplePattern(
         now: Date = .now,
         calendar: Calendar = .current
@@ -33,7 +33,7 @@ public struct StubHealthReader: HealthReading, Sendable {
             guard let day = calendar.date(byAdding: .day, value: -daysAgo, to: today) else { continue }
             let hrv = daysAgo == 0 ? 51.5 : 55.0
             let rhr = daysAgo == 0 ? 59.2 : 58.0
-            let sleep = daysAgo == 0 ? 1.0 : (daysAgo == 1 ? 7.1 : 7.5)
+            let sleep = daysAgo == 0 ? 7.1 : 7.5
             let steps = daysAgo == 0 ? 100.0 : (daysAgo == 1 ? 7_600.0 : 9_000.0)
             rows.append(DailyAggregate(metric: .hrv, day: day, value: hrv, sampleCount: 1))
             rows.append(DailyAggregate(metric: .rhr, day: day, value: rhr, sampleCount: 1))

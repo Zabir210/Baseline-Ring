@@ -116,7 +116,7 @@ If the App Group entitlement is missing, the iPhone falls back to Application Su
 
 1. Run the iOS app.
 2. Tap **Allow Health Access**, or open **Settings → Load example pattern** to see alert copy without Health data. The example banner says the numbers are not your health data.
-3. Today shows four cards: value, baseline mean, z-score, and a status chip. Pull to refresh.
+3. Today opens on the Body Brief card: the four signals around a body figure (each opens its own screen), one headline, and a status. Below it, Readiness, Sleep and Activity each appear once as a score ring. The date at the top comes from the data, so old data says "As of" instead of "today". Pull to refresh.
 4. A metric needs 10 days before it leaves **Learning**. The default window is 21 days (14 or 30 in Settings).
 5. Alerts can be acknowledged. The footer stays on Today, Alerts, and Settings.
 6. Run the Watch scheme (paired simulator or a real Watch) and tap Refresh. The complication glyph is `OK`, `–`, or H/R/S/T for the strongest break. Color follows severity: green, gray, blue, orange, red.
@@ -146,11 +146,14 @@ BaselineCore/                    Swift package, no SwiftUI
   Sources/BaselineCore/          models, BaselineEngine, copy, snapshot, store
   Tests/BaselineCoreTests/
 BaselineRing/                    iOS app
+  DesignSystem/                  colors, type, components, component gallery, preview data
 BaselineRingWatch/               watchOS app
 BaselineRingWidgets/             complication
 BaselineRingIntents/             App Intents extension
 project.yml                      optional XcodeGen spec; do not regenerate casually
 WEEKEND_BUILD_PLAN.md            hour-by-hour plan
+docs/DESIGN.md                   design system reference
+scripts/portfolio-screenshots.sh simulator screenshots of every screen, light and dark
 ```
 
 Dependency direction: apps, widgets, and intents → `BaselineCore` → Foundation / SwiftData. HealthKit and WatchConnectivity stay in the app targets so the widget and intents extension can link Core with extension-safe APIs.

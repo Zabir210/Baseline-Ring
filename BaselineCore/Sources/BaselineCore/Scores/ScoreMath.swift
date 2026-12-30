@@ -45,7 +45,12 @@ enum ScoreMath {
     }
 
     static func rounded(_ raw: Double) -> Int {
-        Int(min(100, max(0, raw)).rounded())
+        let clamped = min(100, max(0, raw))
+        let midpoint = clamped.rounded(.down) + 0.5
+        // Identical samples can leave a tiny residue when their mean is computed.
+        // Treat values within a couple of floating-point steps of a tie as that tie.
+        let snapped = abs(clamped - midpoint) <= 2 * midpoint.ulp ? midpoint : clamped
+        return Int(snapped.rounded())
     }
 
     static func dayLag(from day: Date, to asOf: Date, calendar: Calendar) -> Int {

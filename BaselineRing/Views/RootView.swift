@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 import BaselineCore
 
@@ -14,6 +15,11 @@ struct RootView: View {
         .task {
             model.storageNote = storageNote
             await model.bootstrap(context: context)
+            #if DEBUG && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("--load-example-pattern") {
+                await model.refresh(context: context, source: .example)
+            }
+            #endif
         }
     }
 }

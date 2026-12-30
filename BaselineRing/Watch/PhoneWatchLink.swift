@@ -14,6 +14,9 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate {
         let session = WCSession.default
         session.delegate = self
         session.activate()
+        if let snapshot = SnapshotStore.load() {
+            send(snapshot)
+        }
     }
 
     func send(_ snapshot: BaselineSnapshot) {
@@ -29,6 +32,10 @@ final class PhoneWatchLink: NSObject, WCSessionDelegate {
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: Error?
     ) {
+        deliverIfReady()
+    }
+
+    func sessionWatchStateDidChange(_ session: WCSession) {
         deliverIfReady()
     }
 

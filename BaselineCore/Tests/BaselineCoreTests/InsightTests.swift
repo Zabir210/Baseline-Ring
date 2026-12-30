@@ -1,5 +1,5 @@
 import XCTest
-import BaselineCore
+@testable import BaselineCore
 
 final class InsightTests: XCTestCase {
     private var calendar: Calendar!
@@ -81,6 +81,12 @@ final class InsightTests: XCTestCase {
         XCTAssertEqual(prior?.sampleCount, 11)
         XCTAssertNotNil(prior?.zScore)
         XCTAssertGreaterThan(prior?.zScore ?? 0, 0)
+    }
+
+    func testScoreRoundingStabilizesTiesWithoutMovingNearbyScores() {
+        XCTAssertEqual(ScoreMath.rounded(67.5.nextDown), 68)
+        XCTAssertEqual(ScoreMath.rounded(67.5), 68)
+        XCTAssertEqual(ScoreMath.rounded(67.4999), 67)
     }
 
     func testSleepFallbackAndStagePaths() {

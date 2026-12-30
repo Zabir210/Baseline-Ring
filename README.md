@@ -125,6 +125,8 @@ The shortcut **Am I Off Baseline?** is the `AmIOffBaselineIntent` in the intents
 
 ## Tests
 
+To smoke-test the paired simulators without Health data, run a Debug build on both simulators and launch the iPhone app with `--load-example-pattern` (for example, via `xcrun simctl launch <iphone-udid> com.zabir.baselinering --load-example-pattern`). This replaces only the test app’s stored days with synthetic data. Check that readiness and the snapshot timestamp match on both devices. The launch argument is ignored on physical devices and in Release builds.
+
 In Xcode: scheme **BaselineRing**, Product → Test. That runs `BaselineRingTests`, which compile the package tests.
 
 On a Mac, without a simulator:

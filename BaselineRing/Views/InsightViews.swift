@@ -2,162 +2,225 @@ import SwiftUI
 import SwiftData
 import BaselineCore
 
-struct ReadinessCard: View {
-    var readiness: ReadinessScore?
+// MARK: - Shared score layout
+
+/// Big ring plus a one-line read and context pills. Top of every score screen.
+struct ScoreHeader: View {
+    var eyebrow: String
+    var score: Int?
+    var tint: Color
+    var headline: String
+    var pills: [String]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Readiness")
-                    .font(.headline)
-                Spacer()
-                Text(readiness?.confidence.label ?? "Low")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-            if let score = readiness?.score {
-                Text("\(score)")
-                    .font(.system(size: 44, weight: .semibold, design: .rounded))
-            } else {
-                Text("Not enough data")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-            }
-            Text(readiness?.explanation ?? "Readiness appears after HRV, resting HR, and sleep have enough days.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(3)
-        }
-        .padding()
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
-    }
-}
-
-struct SleepScoreCard: View {
-    var sleep: SleepScore?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Sleep")
-                    .font(.headline)
-                Spacer()
-                if let sleep {
-                    Text(sleep.usedStages ? "Stages" : "Duration")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+        HStack(alignment: .center, spacing: Space.l) {
+            ScoreRing(
+                score: score,
+                tint: tint,
+                lineWidth: 11,
+                numberFont: TypeScale.metricLarge,
+                caption: score == nil ? nil : "of 100"
+            )
+            .frame(width: 116, height: 116)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Eyebrow(eyebrow)
+                Text(headline)
+                    .font(TypeScale.section)
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(pills, id: \.self) { Pill(text: $0) }
                 }
             }
-            if let score = sleep?.score {
-                Text("\(score)")
-                    .font(.system(size: 44, weight: .semibold, design: .rounded))
-            } else {
-                Text("Not enough data")
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-            }
-            Text(sleep?.explanation ?? "Sleep score uses your nights, not a population target.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(3)
+            Spacer(minLength: 0)
         }
-        .padding()
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .cardStyle(padding: Space.l)
+    }
+
+    /// Plain read of a 0–100 score where 80 is a neutral day.
+    static func read(_ score: Int?) -> String {
+        switch Theme.scoreBand(score) {
+        case .clear: "Near your usual."
+        case .warn, .info: "Below your usual."
+        case .high: "Well below your usual."
+        case .learning: "Not enough data yet."
+        }
     }
 }
+
+/// Card listing each part of a score with a shared-scale bar.
+struct ContributionList: View {
+    var parts: [ScoreContribution]
+
+    var body: some View {
+        let scale = ContributionRow.scale(for: parts)
+        VStack(alignment: .leading, spacing: Space.m) {
+            ForEach(Array(parts.enumerated()), id: \.element.id) { index, part in
+                if index != 0 {
+                    Divider().overlay(Theme.hairline)
+                }
+                ContributionRow(contribution: part, scale: scale)
+            }
+        }
+        .cardStyle()
+    }
+}
+
+// MARK: - Readiness
 
 struct ReadinessDetailView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        List {
-            if let readiness = model.snapshot.readiness {
-                Section {
-                    if let score = readiness.score {
-                        LabeledContent("Score", value: "\(score)")
-                    } else {
-                        Text("Not enough data")
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.xl) {
+                if let readiness = model.snapshot.readiness {
+                    ScoreHeader(
+                        eyebrow: "Readiness",
+                        score: readiness.score,
+                        tint: Theme.scoreTint(readiness.score),
+                        headline: ScoreHeader.read(readiness.score),
+                        pills: ["\(readiness.confidence.label) confidence"]
+                    )
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        SectionHeader(title: "What moved it", subtitle: "Points added to or taken from a neutral day of 80.")
+                        ContributionList(parts: readiness.contributions)
                     }
-                    LabeledContent("Confidence", value: readiness.confidence.label)
-                }
-                Section("What moved it") {
-                    ForEach(readiness.contributions) { part in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(part.detail)
-                            if let z = part.zScore {
-                                Text(String(format: "z %+.2f", z))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                    if let load = model.snapshot.activityLoad {
+                        NavigationLink {
+                            ActivityDetailView()
+                        } label: {
+                            LinkCard(
+                                title: "Activity load \(Int(load.value.rounded()))",
+                                detail: "Your latest full day, which feeds tomorrow’s readiness.",
+                                systemImage: "flame"
+                            )
                         }
+                        .buttonStyle(.plain)
                     }
-                }
-                if let load = model.snapshot.activityLoad {
-                    Section("Latest complete activity load") {
-                        Text(load.explanation)
+                    if let pattern = model.snapshot.patternChange, pattern.isActive {
+                        NoticeBanner(
+                            title: pattern.headline,
+                            detail: pattern.explanation,
+                            systemImage: "waveform.path.ecg",
+                            tone: .caution
+                        )
                     }
+                } else {
+                    ContentUnavailableView(
+                        "No readiness yet",
+                        systemImage: "bolt.heart",
+                        description: Text("Refresh after allowing Health access to build a readiness score.")
+                    )
                 }
-                if let pattern = model.snapshot.patternChange, pattern.isActive {
-                    Section {
-                        Text(pattern.headline)
-                            .font(.headline)
-                        Text(pattern.explanation)
-                    }
-                }
-            } else {
-                Text("Refresh after Health access to build a readiness score.")
+                DisclaimerFooter(lines: [AlertCopy.footer])
             }
-            Section {
-                Text(AlertCopy.footer)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            .padding(.horizontal, Space.l)
+            .padding(.vertical, Space.m)
+            .frame(maxWidth: 600)
+            .frame(maxWidth: .infinity)
         }
+        .screenBackground()
         .navigationTitle("Readiness")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
+
+// MARK: - Sleep
 
 struct SleepDetailView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        List {
-            if let sleep = model.snapshot.sleepScore {
-                Section {
-                    if let score = sleep.score {
-                        LabeledContent("Score", value: "\(score)")
-                    } else {
-                        Text("Not enough data")
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.xl) {
+                if let sleep = model.snapshot.sleepScore {
+                    ScoreHeader(
+                        eyebrow: "Sleep",
+                        score: sleep.score,
+                        tint: Theme.scoreTint(sleep.score),
+                        headline: ScoreHeader.read(sleep.score),
+                        pills: [
+                            "\(sleep.confidence.label) confidence",
+                            sleep.usedStages ? "Uses sleep stages" : "Duration only"
+                        ]
+                    )
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        SectionHeader(title: "What moved it", subtitle: "Each part compared with your own recent nights.")
+                        ContributionList(parts: sleep.contributions)
                     }
-                    LabeledContent("Confidence", value: sleep.confidence.label)
-                    LabeledContent("Stages", value: sleep.usedStages ? "Included" : "Not used")
+                } else {
+                    ContentUnavailableView(
+                        "No sleep score yet",
+                        systemImage: "moon.stars",
+                        description: Text("A sleep score appears after a refresh with enough nights.")
+                    )
                 }
-                Section("What moved it") {
-                    ForEach(sleep.contributions) { part in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(part.detail)
-                            if let z = part.zScore {
-                                Text(String(format: "z %+.2f", z))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                }
-            } else {
-                Text("Sleep score appears after a refresh.")
+                DisclaimerFooter(lines: [AlertCopy.footer])
             }
-            Section {
-                Text(AlertCopy.footer)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
+            .padding(.horizontal, Space.l)
+            .padding(.vertical, Space.m)
+            .frame(maxWidth: 600)
+            .frame(maxWidth: .infinity)
         }
+        .screenBackground()
         .navigationTitle("Sleep")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
+
+// MARK: - Activity
+
+struct ActivityDetailView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.xl) {
+                if let load = model.snapshot.activityLoad {
+                    ScoreHeader(
+                        eyebrow: "Activity load",
+                        score: Int(load.value.rounded()),
+                        tint: Theme.status(.info),
+                        headline: "Your latest full day.",
+                        pills: ["About 67 is a typical day"]
+                    )
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        SectionHeader(title: "What went into it", subtitle: "Each input against your usual day. The line marks 1×.")
+                        VStack(alignment: .leading, spacing: Space.m) {
+                            RatioBar(title: "Steps", systemImage: "figure.walk", ratio: load.stepsComponent)
+                            RatioBar(title: "Active energy", systemImage: "flame", ratio: load.energyComponent)
+                            RatioBar(title: "Workout minutes", systemImage: "heart.circle", ratio: load.zoneComponent)
+                        }
+                        .cardStyle()
+                    }
+                    Text(load.explanation)
+                        .font(TypeScale.body)
+                        .foregroundStyle(Theme.inkSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .cardStyle()
+                } else {
+                    ContentUnavailableView(
+                        "No activity load yet",
+                        systemImage: "flame",
+                        description: Text("Activity load appears once a full day of steps or workouts is in Apple Health.")
+                    )
+                }
+                DisclaimerFooter(lines: [AlertCopy.footer])
+            }
+            .padding(.horizontal, Space.l)
+            .padding(.vertical, Space.m)
+            .frame(maxWidth: 600)
+            .frame(maxWidth: .infinity)
+        }
+        .screenBackground()
+        .navigationTitle("Activity")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Journal
 
 struct JournalView: View {
     @Environment(AppModel.self) private var model
@@ -167,54 +230,95 @@ struct JournalView: View {
     @State private var day = Date()
     @State private var custom = ""
 
+    private var customLabel: String {
+        custom.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var body: some View {
         List {
-            Section("Add a tag") {
+            Section {
                 DatePicker("Day", selection: $day, displayedComponents: .date)
                 TextField("Custom label", text: $custom)
-                ForEach(DayTagKind.allCases) { kind in
-                    Button(kind.displayName) {
-                        add(kind)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: Space.xs)], spacing: Space.xs) {
+                    ForEach(DayTagKind.allCases) { kind in
+                        Button {
+                            add(kind)
+                        } label: {
+                            ChipLabel(title: kind == .custom ? "Add custom" : kind.displayName, systemImage: kind.symbol)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(kind == .custom && customLabel.isEmpty)
+                        .opacity(kind == .custom && customLabel.isEmpty ? 0.45 : 1)
                     }
                 }
+                .padding(.vertical, Space.xxs)
+            } header: {
+                Text("Add a tag")
+            } footer: {
+                Text("Tags are notes you add. They are not a reading from the watch.")
             }
+            .listRowBackground(Theme.surface)
+
             Section("Recent tags") {
                 if tags.isEmpty {
                     Text("No tags yet.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.inkSecondary)
                 } else {
                     ForEach(tags) { tag in
-                        VStack(alignment: .leading) {
-                            Text(tag.record().label)
-                            Text(tag.day.formatted(date: .abbreviated, time: .omitted))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        HStack(spacing: Space.s) {
+                            IconTile(systemImage: tag.kind.symbol, size: 30)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tag.record().label)
+                                    .foregroundStyle(Theme.ink)
+                                Text(tag.day.formatted(date: .abbreviated, time: .omitted))
+                                    .font(TypeScale.caption)
+                                    .foregroundStyle(Theme.inkSecondary)
+                            }
                         }
                     }
                     .onDelete(perform: delete)
                 }
             }
+            .listRowBackground(Theme.surface)
+
             Section("Average next-day difference") {
                 if impacts.isEmpty {
                     Text("Tag a few days. Effects show after \(TagEffectCalculator.minimumSamples) tagged nights with a following day of data.")
-                        .foregroundStyle(.secondary)
+                        .font(TypeScale.body)
+                        .foregroundStyle(Theme.inkSecondary)
                 } else {
                     ForEach(impacts) { impact in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(impact.label)
-                                .font(.headline)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(impact.label)
+                                    .font(TypeScale.headline)
+                                    .foregroundStyle(Theme.ink)
+                                Spacer()
+                                if let delta = impact.readinessDelta {
+                                    Pill(
+                                        text: String(format: "%+.0f readiness", delta),
+                                        tint: delta >= 0 ? Theme.status(.clear) : Theme.status(.warn)
+                                    )
+                                }
+                            }
                             Text(impact.explanation)
-                                .font(.subheadline)
+                                .font(TypeScale.body)
+                                .foregroundStyle(Theme.inkSecondary)
                         }
+                        .padding(.vertical, Space.xxs)
                     }
                 }
             }
+            .listRowBackground(Theme.surface)
+
             Section {
-                Text("Tags are notes you add. They are not a reading from the watch. \(AlertCopy.footer)")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(AlertCopy.footer)
+                    .font(TypeScale.caption)
+                    .foregroundStyle(Theme.inkTertiary)
             }
+            .listRowBackground(Color.clear)
         }
+        .themedList()
         .navigationTitle("Journal")
     }
 
@@ -231,7 +335,7 @@ struct JournalView: View {
     }
 
     private func add(_ kind: DayTagKind) {
-        let label = custom.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = customLabel
         if kind == .custom, label.isEmpty { return }
         let start = Calendar.current.startOfDay(for: day)
         context.insert(DayTag(day: start, kind: kind, customLabel: kind == .custom ? label : nil))
@@ -246,3 +350,11 @@ struct JournalView: View {
         try? context.save()
     }
 }
+
+#if DEBUG
+#Preview("Readiness") { ReadinessDetailView().previewHost(.offBaseline) }
+#Preview("Readiness · learning") { ReadinessDetailView().previewHost(.learning) }
+#Preview("Sleep") { SleepDetailView().previewHost(.clear) }
+#Preview("Activity") { ActivityDetailView().previewHost(.offBaseline) }
+#Preview("Journal") { JournalView().previewHost(.offBaseline) }
+#endif
